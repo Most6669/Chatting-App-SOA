@@ -1,9 +1,137 @@
-// The chat page (the real chat comes in step 3)
+'use client'; // this page runs in the browser
+
+import { useEffect, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+
+const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:4000';
+
+// Put two message lists together: no duplicates, ordered by number
+function addMessages(oldList, newList) {
+  const all = [...oldList];
+  for (const message of newList) {
+    if (!all.some((m) => m.seq === message.seq)) {
+      all.push(message);
+    }
+  }
+  all.sort((a, b) => a.seq - b.seq);
+  return all;
+}
+
 export default function ChatPage() {
+  const [name, setName] = useState('');
+  const [room, setRoom] = useState('');
+  const [text, setText] = useState('');
+  const [joined, setJoined] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [messages, setMessages] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [error, setError] = useState('');
+  const socketRef = useRef(null); // keeps the same socket between screen updates
+
+  // Close the connection if the user leaves the page
+  useEffect(() => {
+    return () => socketRef.current?.disconnect();
+  }, []);
+
+  function join(event) {
+    event.preventDefault();
+    setError('');
+    setMessages([]);
+    socketRef.current?.disconnect();
+
+    const socket = io(SERVER_URL);
+    socketRef.current = socket;
+
+    // Runs on the first connection and again after every automatic reconnect
+    socket.on('connect', () => {
+      setConnected(true);
+      socket.emit('join', { name: name, room: room });
+    });
+    socket.on('disconnect', () => setConnected(false));
+    socket.on('history', (history) => {
+      setJoined(true);
+      setError('');
+      setMessages((old) => addMessages(old, history));
+    });
+    socket.on('message', (message) => setMessages((old) => addMessages(old, [message])));
+    socket.on('presence', (list) => setUsers(list));
+    socket.on('errorMsg', (problem) => setError(problem));
+    socket.on('joinError', (problem) => {
+      setError(problem);
+      setJoined(false);
+      socket.disconnect();
+    });
+  }
+
+  function leave() {
+    socketRef.current.disconnect();
+    setJoined(false);
+    setError('');
+  }
+
+  function send(event) {
+    event.preventDefault();
+    if (text.trim() === '') {
+      return;
+    }
+    socketRef.current.emit('sendMessage', { text: text });
+    setText('');
+    setError('');
+  }
+
+  if (!joined) {
+    return (
+      <main>
+        <h1>Live Chat</h1>
+        <form onSubmit={join}>
+          <label>
+            Name <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} required />
+          </label>
+          <label>
+            Room <input value={room} onChange={(e) => setRoom(e.target.value)} maxLength={20} required />
+          </label>
+          <button type="submit">Join</button>
+        </form>
+        {error && <p className="error" role="alert">{error}</p>}
+      </main>
+    );
+  }
+
   return (
     <main>
-      <h1>Live Chat</h1>
-      <p>The client is running.</p>
+      <h1>Room: {room.trim()}</h1>
+      <p>
+        You are {name.trim()} ({connected ? 'connected' : 'disconnected'}){' '}
+        <button onClick={leave}>Leave</button>
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+
+      <div className="chat">
+        <section className="messages">
+          <ul aria-live="polite">
+            {messages.map((m) => (
+              <li key={m.seq}>
+                <strong>{m.user}:</strong> {m.text}
+              </li>
+            ))}
+          </ul>
+          <form onSubmit={send}>
+            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Message" />
+            <button type="submit" disabled={!connected}>Send</button>
+          </form>
+        </section>
+
+        <aside className="users">
+          <h2>Users</h2>
+          <ul>
+            {users.map((u) => (
+              <li key={u.name}>
+                {u.name} - {u.online ? 'online in ' + u.room : 'offline'}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </main>
   );
 }

@@ -1,0 +1,7 @@
+body { font-family: sans-serif; max-width: 800px; margin: 20px auto; padding: 0 10px; }
+input, button { padding: 6px; margin: 0 6px 6px 0; }
+.chat { display: flex; gap: 20px; }
+.messages { flex: 1; }
+.messages ul { height: 350px; overflow-y: auto; border: 1px solid #999; padding: 10px; list-style: none; }
+.users { width: 220px; }
+.error { color: #b00020; }

@@ -1,3 +1,5 @@
+import './globals.css';
+
 export const metadata = { title: 'Live Chat' };
 
 // The frame around every page

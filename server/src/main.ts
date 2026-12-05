@@ -1,13 +1,8 @@
+import './load-env'; // must stay the first line
 import { NestFactory } from '@nestjs/core';
-import { existsSync } from 'fs';
 import { AppModule } from './app.module';
 
 async function startServer() {
-  // Read the variables in server/.env (built into Node, no extra library)
-  if (existsSync('.env')) {
-    process.loadEnvFile('.env');
-  }
-
   // Stop early with a clear message if the database address is missing
   if (!process.env.MONGODB_URI) {
     console.error('ERROR: MONGODB_URI is missing.');
