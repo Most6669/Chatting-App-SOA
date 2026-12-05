@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { ROOMS } from './rooms';
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:4000';
 
@@ -19,7 +20,7 @@ function addMessages(oldList, newList) {
 
 export default function ChatPage() {
   const [name, setName] = useState('');
-  const [room, setRoom] = useState('');
+  const [room, setRoom] = useState(ROOMS[0]);
   const [text, setText] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [notice, setNotice] = useState(''); // "bob was muted" and similar
@@ -152,7 +153,12 @@ export default function ChatPage() {
             Name <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} required />
           </label>
           <label>
-            Room <input value={room} onChange={(e) => setRoom(e.target.value)} maxLength={20} required />
+            Room{' '}
+            <select value={room} onChange={(e) => setRoom(e.target.value)}>
+              {ROOMS.map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
           </label>
           <label>
             Admin password (optional){' '}
@@ -167,7 +173,7 @@ export default function ChatPage() {
 
   return (
     <main>
-      <h1>Room: {room.trim()}</h1>
+      <h1>Room: {room}</h1>
       <p>
         You are {name.trim()} ({connected ? 'connected' : 'disconnected'}){' '}
         <button onClick={leave}>Leave</button>

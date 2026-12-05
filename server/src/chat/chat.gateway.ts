@@ -9,6 +9,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { MessagesService } from '../messages/messages.service';
 import { ChatService } from './chat.service';
+import { ROOMS } from './rooms';
 
 // Browser input can be anything: keep only real text, trimmed and not too long
 function cleanText(value: unknown, maxLength: number) {
@@ -38,6 +39,12 @@ export class ChatGateway implements OnGatewayDisconnect {
       socket.emit('joinError', 'Name and room are required.');
       return;
     }
+    // Checked here too: someone can send any room without using our dropdown
+    if (!ROOMS.includes(room)) {
+      socket.emit('joinError', 'That room does not exist.');
+      return;
+    }
+
     // Admin = typed the ADMIN_PASSWORD from server/.env
     const password = typeof body.adminPassword === 'string' ? body.adminPassword : '';
     if (password && password !== process.env.ADMIN_PASSWORD) {

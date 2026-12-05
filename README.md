@@ -68,6 +68,8 @@ Every browser tab is a separate client. Open http://localhost:3000 in several ta
 | 4 | cat | two | empty |
 | 5 | (dashboard at `/admin`) | | |
 
+There are three rooms: `one`, `two` and `three`. To change them, edit both `server/src/chat/rooms.ts` and `client/app/rooms.js`.
+
 ## Admin role
 
 Type the `ADMIN_PASSWORD` from `server\.env` into the optional box when joining. Leave it empty to join as a normal user.
