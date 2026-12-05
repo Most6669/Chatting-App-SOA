@@ -1,0 +1,10 @@
+export const metadata = { title: 'Live Chat' };
+
+// The frame around every page
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
