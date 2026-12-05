@@ -11,6 +11,10 @@ export class ChatService {
   private presence = new Map<string, { room: string; online: boolean; isAdmin: boolean }>();
   // names that are not allowed to send messages
   private muted = new Set<string>();
+  // when each message of the last minute was sent
+  private messageTimes: number[] = [];
+  // user name -> how many messages since the server started
+  private messageCounts = new Map<string, number>();
   // room name -> names that were kicked and may not come back
   private kicked = new Map<string, Set<string>>();
 

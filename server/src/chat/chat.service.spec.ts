@@ -33,3 +33,20 @@ test('mute and kick are remembered', () => {
   assert.strictEqual(chat.isBanned('general', 'sam'), true);
   assert.strictEqual(chat.isBanned('other', 'sam'), false); // kicked from one room only
 });
+
+test('statistics match what happened', () => {
+  const chat = new ChatService();
+  chat.addUser('a', 'sam', 'general', 'tab1');
+  chat.addUser('b', 'kim', 'general', 'tab2');
+  chat.addUser('c', 'lee', 'other', 'tab3');
+  chat.recordMessage('sam', 1000);
+  chat.recordMessage('kim', 50000);
+  chat.recordMessage('kim', 55000);
+
+  assert.deepStrictEqual(chat.getStats(65000), {
+    messagesPerMinute: 2, // the first one is older than a minute
+    largestRoom: { name: 'general', count: 2 },
+    mostActiveUser: { name: 'kim', count: 2 },
+    connectedUsers: 3,
+  });
+});

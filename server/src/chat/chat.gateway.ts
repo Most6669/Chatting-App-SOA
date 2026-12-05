@@ -107,6 +107,7 @@ export class ChatGateway implements OnGatewayDisconnect {
     try {
       const message = await this.messagesService.save(user.room, user.name, text);
       this.server.to(user.room).emit('message', message); // only this room
+      this.chatService.recordMessage(user.name);
     } catch (error) {
       console.error(error);
       socket.emit('errorMsg', 'Message could not be saved.');

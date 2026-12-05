@@ -4,8 +4,9 @@ import { Message, MessageSchema } from './messages/message.schema';
 import { MessagesService } from './messages/messages.service';
 import { ChatGateway } from './chat/chat.gateway';
 import { ChatService } from './chat/chat.service';
+import { StatsController } from './stats/stats.controller';
 
-// The root module. The chat and stats parts get added here in later steps.
+// The root module: one server that serves WebSocket (the gateway) and HTTP + SSE (the controller)
 @Module({
   imports: [
     // "Async" so MONGODB_URI is read after main.ts has loaded the .env file
@@ -14,6 +15,7 @@ import { ChatService } from './chat/chat.service';
     }),
     MongooseModule.forFeature([{ name: Message.name, schema: MessageSchema }]),
   ],
+  controllers: [StatsController],
   providers: [MessagesService, ChatService, ChatGateway],
 })
 export class AppModule {}
