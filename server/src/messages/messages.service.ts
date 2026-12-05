@@ -7,6 +7,7 @@ import { Message } from './message.schema';
 @Injectable()
 export class MessagesService implements OnModuleInit {
   private nextSeq = 1;
+  private lastSave: Promise<unknown> = Promise.resolve();
 
   constructor(@InjectModel(Message.name) private messageModel: Model<Message>) {}
 
@@ -18,10 +19,16 @@ export class MessagesService implements OnModuleInit {
     }
   }
 
-  async save(room: string, user: string, text: string) {
+  // Save one message at a time, so they finish (and are sent out) in number order.
+  // Otherwise number 6 could arrive before 5, and a client dropping in between would lose 5.
+  save(room: string, user: string, text: string) {
     const seq = this.nextSeq;
-    this.nextSeq = this.nextSeq + 1; // take the number before waiting, so no two messages share it
-    return this.messageModel.create({ seq: seq, room: room, user: user, text: text });
+    this.nextSeq = this.nextSeq + 1;
+    const result = this.lastSave.then(() =>
+      this.messageModel.create({ seq: seq, room: room, user: user, text: text }),
+    );
+    this.lastSave = result.catch(() => {}); // one failed save must not block the next ones
+    return result;
   }
 
   // The last "limit" messages of a room, oldest first

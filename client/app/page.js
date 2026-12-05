@@ -26,18 +26,36 @@ export default function ChatPage() {
   const [messages, setMessages] = useState([]);
   const [users, setUsers] = useState([]);
   const [error, setError] = useState('');
+  const [typers, setTypers] = useState([]); // names of the others who are typing
   const socketRef = useRef(null); // keeps the same socket between screen updates
+  const lastSeqRef = useRef(null); // number of the last message received
+  const typingTimerRef = useRef(null);
 
   // Close the connection if the user leaves the page
   useEffect(() => {
-    return () => socketRef.current?.disconnect();
+    return () => {
+      clearTimeout(typingTimerRef.current);
+      socketRef.current?.disconnect();
+    };
   }, []);
 
   function join(event) {
     event.preventDefault();
     setError('');
     setMessages([]);
+    setTypers([]);
     socketRef.current?.disconnect();
+    lastSeqRef.current = null;
+    // A random id for this visit, so the server recognises us when we reconnect
+    const sessionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    let caughtUp = false; // true once the history of this connection has arrived
+
+    // Remember the highest message number we have
+    function remember(list) {
+      for (const message of list) {
+        lastSeqRef.current = Math.max(lastSeqRef.current, message.seq);
+      }
+    }
 
     const socket = io(SERVER_URL);
     socketRef.current = socket;
@@ -45,15 +63,34 @@ export default function ChatPage() {
     // Runs on the first connection and again after every automatic reconnect
     socket.on('connect', () => {
       setConnected(true);
-      socket.emit('join', { name: name, room: room });
+      socket.emit('join', { name: name, room: room, sessionId: sessionId, lastSeq: lastSeqRef.current });
     });
-    socket.on('disconnect', () => setConnected(false));
+    socket.on('disconnect', () => {
+      setConnected(false);
+      setTypers([]);
+      caughtUp = false;
+    });
     socket.on('history', (history) => {
       setJoined(true);
       setError('');
       setMessages((old) => addMessages(old, history));
+      lastSeqRef.current = lastSeqRef.current || 0; // an empty room counts as "I have nothing"
+      remember(history);
+      caughtUp = true;
     });
-    socket.on('message', (message) => setMessages((old) => addMessages(old, [message])));
+    socket.on('message', (message) => {
+      setMessages((old) => addMessages(old, [message]));
+      // Before the history arrives, older missed messages may still be on the way
+      if (caughtUp) {
+        remember([message]);
+      }
+    });
+    socket.on('typing', ({ name, isTyping }) => {
+      setTypers((old) => {
+        const others = old.filter((n) => n !== name);
+        return isTyping ? [...others, name] : others;
+      });
+    });
     socket.on('presence', (list) => setUsers(list));
     socket.on('errorMsg', (problem) => setError(problem));
     socket.on('joinError', (problem) => {
@@ -63,7 +100,22 @@ export default function ChatPage() {
     });
   }
 
+  function sendTyping(isTyping) {
+    clearTimeout(typingTimerRef.current);
+    if (socketRef.current.connected) {
+      socketRef.current.emit('typing', { isTyping: isTyping });
+    }
+  }
+
+  function changeText(value) {
+    setText(value);
+    sendTyping(value !== '');
+    // No key pressed for 2 seconds = stopped typing
+    typingTimerRef.current = setTimeout(() => sendTyping(false), 2000);
+  }
+
   function leave() {
+    clearTimeout(typingTimerRef.current);
     socketRef.current.disconnect();
     setJoined(false);
     setError('');
@@ -74,6 +126,7 @@ export default function ChatPage() {
     if (text.trim() === '') {
       return;
     }
+    sendTyping(false);
     socketRef.current.emit('sendMessage', { text: text });
     setText('');
     setError('');
@@ -103,6 +156,12 @@ export default function ChatPage() {
       <p>
         You are {name.trim()} ({connected ? 'connected' : 'disconnected'}){' '}
         <button onClick={leave}>Leave</button>
+        {/* These two buttons are for showing state recovery in the demo */}
+        {connected ? (
+          <button onClick={() => socketRef.current.disconnect()}>Disconnect</button>
+        ) : (
+          <button onClick={() => socketRef.current.connect()}>Reconnect</button>
+        )}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -115,8 +174,9 @@ export default function ChatPage() {
               </li>
             ))}
           </ul>
+          <p aria-live="polite">{typers.length > 0 && typers.join(', ') + ' typing...'}</p>
           <form onSubmit={send}>
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Message" />
+            <input value={text} onChange={(e) => changeText(e.target.value)} maxLength={500} aria-label="Message" />
             <button type="submit" disabled={!connected}>Send</button>
           </form>
         </section>

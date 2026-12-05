@@ -4,23 +4,37 @@ import { Injectable } from '@nestjs/common';
 @Injectable()
 export class ChatService {
   // socket id -> the user on that connection
-  private users = new Map<string, { name: string; room: string }>();
+  private users = new Map<string, { name: string; room: string; sessionId: string }>();
   // room name -> socket ids of the people in it
   private rooms = new Map<string, Set<string>>();
   // user name -> last known room, and online or offline
   private presence = new Map<string, { room: string; online: boolean }>();
 
-  isNameTaken(name: string, socketId: string) {
-    for (const [id, user] of this.users) {
-      if (user.name === name && id !== socketId) {
-        return true;
-      }
+  // user name -> the times of their messages in the last second
+  private sendTimes = new Map<string, number[]>();
+
+  // Rate limit: at most 2 messages per second for each user name
+  allowMessage(name: string, now = Date.now()) {
+    const recent = (this.sendTimes.get(name) || []).filter((time) => now - time < 1000);
+    const allowed = recent.length < 2;
+    if (allowed) {
+      recent.push(now);
     }
-    return false;
+    this.sendTimes.set(name, recent);
+    return allowed;
   }
 
-  addUser(socketId: string, name: string, room: string) {
-    this.users.set(socketId, { name: name, room: room });
+  // The connection currently using this name, if there is one
+  findSocketId(name: string) {
+    for (const [id, user] of this.users) {
+      if (user.name === name) {
+        return id;
+      }
+    }
+  }
+
+  addUser(socketId: string, name: string, room: string, sessionId: string) {
+    this.users.set(socketId, { name: name, room: room, sessionId: sessionId });
 
     let members = this.rooms.get(room);
     if (!members) {
