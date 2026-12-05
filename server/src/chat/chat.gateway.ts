@@ -38,6 +38,19 @@ export class ChatGateway implements OnGatewayDisconnect {
       socket.emit('joinError', 'Name and room are required.');
       return;
     }
+    // Admin = typed the ADMIN_PASSWORD from server/.env
+    const password = typeof body.adminPassword === 'string' ? body.adminPassword : '';
+    if (password && password !== process.env.ADMIN_PASSWORD) {
+      socket.emit('joinError', 'Wrong admin password.');
+      return;
+    }
+    const isAdmin = password !== '';
+
+    if (!isAdmin && this.chatService.isBanned(room, name)) {
+      socket.emit('joinError', 'You were kicked from this room.');
+      return;
+    }
+
     const sessionId = cleanText(body?.sessionId, 100);
     const otherId = this.chatService.findSocketId(name);
     if (otherId && otherId !== socket.id) {
@@ -58,7 +71,7 @@ export class ChatGateway implements OnGatewayDisconnect {
     }
 
     socket.join(room); // Socket.IO uses this to deliver room messages
-    this.chatService.addUser(socket.id, name, room, sessionId); // our own record of who is where
+    this.chatService.addUser(socket.id, name, room, sessionId, isAdmin); // our own record of who is where
     this.server.emit('presence', this.chatService.getPresence()); // everyone is told
 
     try {
@@ -82,6 +95,10 @@ export class ChatGateway implements OnGatewayDisconnect {
       return;
     }
 
+    if (this.chatService.isMuted(user.name)) {
+      socket.emit('errorMsg', 'You are muted. Not sent: ' + text);
+      return;
+    }
     if (!this.chatService.allowMessage(user.name)) {
       socket.emit('errorMsg', 'Too fast (max 2 per second). Not sent: ' + text);
       return;
@@ -99,11 +116,51 @@ export class ChatGateway implements OnGatewayDisconnect {
   @SubscribeMessage('typing')
   handleTyping(@ConnectedSocket() socket: Socket, @MessageBody() body: any) {
     const user = this.chatService.getUser(socket.id);
-    if (!user) {
+    if (!user || this.chatService.isMuted(user.name)) {
       return;
     }
     // socket.to(room) = everyone in the room except the sender
     socket.to(user.room).emit('typing', { name: user.name, isTyping: body?.isTyping === true });
+  }
+
+  @SubscribeMessage('mute')
+  handleMute(@ConnectedSocket() socket: Socket, @MessageBody() body: any) {
+    const target = this.findTarget(socket, body);
+    if (!target) {
+      return;
+    }
+    this.chatService.mute(target.name);
+    this.server.to(target.room).emit('typing', { name: target.name, isTyping: false });
+    this.server.to(target.room).emit('notice', target.name + ' was muted by an admin.');
+    this.server.emit('presence', this.chatService.getPresence());
+  }
+
+  @SubscribeMessage('kick')
+  handleKick(@ConnectedSocket() socket: Socket, @MessageBody() body: any) {
+    const target = this.findTarget(socket, body);
+    if (!target) {
+      return;
+    }
+    this.chatService.ban(target.room, target.name);
+    const targetSocket = this.server.sockets.sockets.get(target.socketId);
+    targetSocket?.emit('kicked', 'You were kicked from room ' + target.room + '.');
+    targetSocket?.disconnect(true); // this also runs handleDisconnect below
+    this.server.to(target.room).emit('notice', target.name + ' was kicked by an admin.');
+  }
+
+  // Shared check for kick and mute. The server decides who is admin, never the browser.
+  private findTarget(socket: Socket, body: any) {
+    if (!this.chatService.getUser(socket.id)?.isAdmin) {
+      socket.emit('errorMsg', 'Only an admin can do that.');
+      return;
+    }
+    const socketId = this.chatService.findSocketId(cleanText(body?.name, 20));
+    const user = socketId ? this.chatService.getUser(socketId) : undefined;
+    if (!socketId || !user || user.isAdmin) {
+      socket.emit('errorMsg', 'That user is not online, or is an admin.');
+      return;
+    }
+    return { socketId: socketId, name: user.name, room: user.room };
   }
 
   // Runs by itself when a browser closes or loses the connection

@@ -4,11 +4,15 @@ import { Injectable } from '@nestjs/common';
 @Injectable()
 export class ChatService {
   // socket id -> the user on that connection
-  private users = new Map<string, { name: string; room: string; sessionId: string }>();
+  private users = new Map<string, { name: string; room: string; sessionId: string; isAdmin: boolean }>();
   // room name -> socket ids of the people in it
   private rooms = new Map<string, Set<string>>();
-  // user name -> last known room, and online or offline
-  private presence = new Map<string, { room: string; online: boolean }>();
+  // user name -> last known room, online or offline, admin or not
+  private presence = new Map<string, { room: string; online: boolean; isAdmin: boolean }>();
+  // names that are not allowed to send messages
+  private muted = new Set<string>();
+  // room name -> names that were kicked and may not come back
+  private kicked = new Map<string, Set<string>>();
 
   // user name -> the times of their messages in the last second
   private sendTimes = new Map<string, number[]>();
@@ -24,6 +28,27 @@ export class ChatService {
     return allowed;
   }
 
+  mute(name: string) {
+    this.muted.add(name);
+  }
+
+  isMuted(name: string) {
+    return this.muted.has(name);
+  }
+
+  ban(room: string, name: string) {
+    let names = this.kicked.get(room);
+    if (!names) {
+      names = new Set<string>();
+      this.kicked.set(room, names);
+    }
+    names.add(name);
+  }
+
+  isBanned(room: string, name: string) {
+    return this.kicked.get(room)?.has(name) === true;
+  }
+
   // The connection currently using this name, if there is one
   findSocketId(name: string) {
     for (const [id, user] of this.users) {
@@ -33,8 +58,8 @@ export class ChatService {
     }
   }
 
-  addUser(socketId: string, name: string, room: string, sessionId: string) {
-    this.users.set(socketId, { name: name, room: room, sessionId: sessionId });
+  addUser(socketId: string, name: string, room: string, sessionId: string, isAdmin = false) {
+    this.users.set(socketId, { name: name, room: room, sessionId: sessionId, isAdmin: isAdmin });
 
     let members = this.rooms.get(room);
     if (!members) {
@@ -43,7 +68,7 @@ export class ChatService {
     }
     members.add(socketId);
 
-    this.presence.set(name, { room: room, online: true });
+    this.presence.set(name, { room: room, online: true, isAdmin: isAdmin });
   }
 
   removeUser(socketId: string) {
@@ -59,7 +84,7 @@ export class ChatService {
       this.rooms.delete(user.room);
     }
 
-    this.presence.set(user.name, { room: user.room, online: false });
+    this.presence.set(user.name, { room: user.room, online: false, isAdmin: user.isAdmin });
     return user;
   }
 
@@ -67,11 +92,11 @@ export class ChatService {
     return this.users.get(socketId);
   }
 
-  // The list sent to the browsers: [{ name, room, online }]
+  // The list sent to the browsers: [{ name, room, online, isAdmin, muted }]
   getPresence() {
     const list = [];
     for (const [name, info] of this.presence) {
-      list.push({ name: name, room: info.room, online: info.online });
+      list.push({ name: name, ...info, muted: this.muted.has(name) });
     }
     return list;
   }

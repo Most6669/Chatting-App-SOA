@@ -21,6 +21,8 @@ export default function ChatPage() {
   const [name, setName] = useState('');
   const [room, setRoom] = useState('');
   const [text, setText] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [notice, setNotice] = useState(''); // "bob was muted" and similar
   const [joined, setJoined] = useState(false);
   const [connected, setConnected] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -44,6 +46,7 @@ export default function ChatPage() {
     setError('');
     setMessages([]);
     setTypers([]);
+    setNotice('');
     socketRef.current?.disconnect();
     lastSeqRef.current = null;
     // A random id for this visit, so the server recognises us when we reconnect
@@ -63,7 +66,7 @@ export default function ChatPage() {
     // Runs on the first connection and again after every automatic reconnect
     socket.on('connect', () => {
       setConnected(true);
-      socket.emit('join', { name: name, room: room, sessionId: sessionId, lastSeq: lastSeqRef.current });
+      socket.emit('join', { name: name, room: room, sessionId: sessionId, lastSeq: lastSeqRef.current, adminPassword: adminPassword });
     });
     socket.on('disconnect', () => {
       setConnected(false);
@@ -93,6 +96,11 @@ export default function ChatPage() {
     });
     socket.on('presence', (list) => setUsers(list));
     socket.on('errorMsg', (problem) => setError(problem));
+    socket.on('notice', (info) => setNotice(info));
+    socket.on('kicked', (reason) => {
+      setError(reason);
+      setJoined(false);
+    });
     socket.on('joinError', (problem) => {
       setError(problem);
       setJoined(false);
@@ -132,6 +140,9 @@ export default function ChatPage() {
     setError('');
   }
 
+  // Only decides which buttons to show; the server checks again
+  const iAmAdmin = users.some((u) => u.name === name.trim() && u.isAdmin);
+
   if (!joined) {
     return (
       <main>
@@ -142,6 +153,10 @@ export default function ChatPage() {
           </label>
           <label>
             Room <input value={room} onChange={(e) => setRoom(e.target.value)} maxLength={20} required />
+          </label>
+          <label>
+            Admin password (optional){' '}
+            <input type="password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} />
           </label>
           <button type="submit">Join</button>
         </form>
@@ -164,6 +179,7 @@ export default function ChatPage() {
         )}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
 
       <div className="chat">
         <section className="messages">
@@ -187,6 +203,16 @@ export default function ChatPage() {
             {users.map((u) => (
               <li key={u.name}>
                 {u.name} - {u.online ? 'online in ' + u.room : 'offline'}
+                {u.isAdmin && ' (admin)'}
+                {u.muted && ' (muted)'}
+                {iAmAdmin && u.online && !u.isAdmin && (
+                  <div>
+                    <button onClick={() => socketRef.current.emit('mute', { name: u.name })} disabled={u.muted}>
+                      Mute {u.name}
+                    </button>
+                    <button onClick={() => socketRef.current.emit('kick', { name: u.name })}>Kick {u.name}</button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
