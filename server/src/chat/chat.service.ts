@@ -49,6 +49,45 @@ export class ChatService {
     return this.kicked.get(room)?.has(name) === true;
   }
 
+  // Called after a message is saved, to feed the statistics
+  recordMessage(name: string, now = Date.now()) {
+    this.messageTimes = this.messageTimes.filter((time) => now - time < 60000);
+    this.messageTimes.push(now);
+    this.messageCounts.set(name, (this.messageCounts.get(name) || 0) + 1);
+  }
+
+  // [{ name, count }] for every room that has someone in it
+  getRooms() {
+    const list = [];
+    for (const [name, members] of this.rooms) {
+      list.push({ name: name, count: members.size });
+    }
+    return list;
+  }
+
+  getStats(now = Date.now()) {
+    let largestRoom = null;
+    for (const room of this.getRooms()) {
+      if (!largestRoom || room.count > largestRoom.count) {
+        largestRoom = room;
+      }
+    }
+
+    let mostActiveUser = null;
+    for (const [name, count] of this.messageCounts) {
+      if (!mostActiveUser || count > mostActiveUser.count) {
+        mostActiveUser = { name: name, count: count };
+      }
+    }
+
+    return {
+      messagesPerMinute: this.messageTimes.filter((time) => now - time < 60000).length,
+      largestRoom: largestRoom,
+      mostActiveUser: mostActiveUser,
+      connectedUsers: this.users.size,
+    };
+  }
+
   // The connection currently using this name, if there is one
   findSocketId(name: string) {
     for (const [id, user] of this.users) {

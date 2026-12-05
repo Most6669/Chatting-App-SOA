@@ -5,3 +5,6 @@ input, button { padding: 6px; margin: 0 6px 6px 0; }
 .messages ul { height: 350px; overflow-y: auto; border: 1px solid #999; padding: 10px; list-style: none; }
 .users { width: 220px; }
 .error { color: #b00020; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stats div { border: 1px solid #999; padding: 10px; }
+.stats dd { margin: 6px 0 0; font-size: 32px; }
