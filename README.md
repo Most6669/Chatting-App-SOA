@@ -10,7 +10,7 @@ Messages are stored in **MongoDB**. The chat page and the admin dashboard are **
 
 ## What you need
 
-- Node.js 20.12 or newer (built with Node 24)
+- Node.js 22 or newer (built and tested with Node 24)
 - A MongoDB database. A free MongoDB Atlas cluster works. In Atlas, add your IP address under **Network Access**, or the server cannot connect.
 
 ## Setup (first time only)
